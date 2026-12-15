@@ -1,4 +1,5 @@
 import {
+  Base58,
   System,
   Protobuf,
   authority,
@@ -102,6 +103,23 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): bool {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+// Mainnet token IDs. Preserve existing market IDs, history and escrow records.
+// Apply this only to new listings and orders, never to reads or cancellation.
+const VUSDT = Base58.decode("12VoHz41a4HtfiyhTWbg9RXqGMRbYk6pXh");
+const VUSDC = Base58.decode("1N8iYrYEJdCVK1rhbqv3qZUzHcpoeKmFnj");
+const VETH = Base58.decode("1Tf1QKv3gVYLjq34yURSHw5ErTYbFjqTG");
+
+function closedToken(token: Uint8Array): bool {
+  return bytesEqual(token, VUSDT) || bytesEqual(token, VUSDC) || bytesEqual(token, VETH);
+}
+
+function requireTradingOpen(base: Uint8Array, quote: Uint8Array): void {
+  System.require(
+    !closedToken(base) && !closedToken(quote),
+    "orderbook: market closed to new orders and listings"
+  );
 }
 
 /** lexicographic byte comparison (shorter prefix sorts first) */
@@ -449,6 +467,7 @@ export class Orderbook {
     );
     const baseToken = args.base_token!;
     const quoteToken = args.quote_token!;
+    requireTradingOpen(baseToken, quoteToken);
     System.require(
       !bytesEqual(baseToken, quoteToken),
       "orderbook: base and quote must differ"
@@ -585,6 +604,7 @@ export class Orderbook {
     const market = this.getMarket(args.market_id);
     System.require(market != null, "orderbook: unknown market");
     const mkt = market!;
+    requireTradingOpen(mkt.base_token!, mkt.quote_token!);
 
     System.require(
       quantity >= mkt.min_base_amount,

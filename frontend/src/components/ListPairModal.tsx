@@ -9,7 +9,7 @@ import {
 } from "../lib/koinos";
 import { formatUnits, shortAddress } from "../lib/format";
 import type { TokenConfig } from "../config/tokens";
-import { RETIRED_ADDRESSES } from "../config/tokens";
+import { RETIRED_ADDRESSES, closedForListing } from "../config/tokens";
 
 const CUSTOM = "__custom__";
 
@@ -189,6 +189,10 @@ export function ListPairModal() {
       setError("not a valid Koinos address");
       return;
     }
+    if (closedForListing(address)) {
+      setError("This token is closed to new listings.");
+      return;
+    }
     if (RETIRED_ADDRESSES.includes(address)) {
       setError(
         "this is a retired system-locked contract — use the live token address"
@@ -241,6 +245,7 @@ export function ListPairModal() {
     custom: string,
     probed: ProbedTokenMeta | null
   ): SideValue | null => {
+    if (closedForListing(choice === CUSTOM ? custom : choice)) return null;
     if (choice && choice !== CUSTOM) {
       const known = tokens.find((token) => token.address === choice);
       if (!known) return null;

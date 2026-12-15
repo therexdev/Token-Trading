@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore, useSelectedMarket } from "../store/useStore";
 import { priceToNumber, formatPriceNumber } from "../lib/format";
-import { TOKENS } from "../config/tokens";
+import { TOKENS, isCancelOnly, closedForListing } from "../config/tokens";
 
 export function MarketSelector() {
   const markets = useStore((state) => state.markets);
@@ -45,7 +45,7 @@ export function MarketSelector() {
       present.add(entry.base.symbol);
       present.add(entry.quote.symbol);
     }
-    const tabs = TOKENS.filter((token) => present.has(token.symbol)).map(
+    const tabs = TOKENS.filter((token) => !closedForListing(token.address) && present.has(token.symbol)).map(
       (token) => token.symbol
     );
     const hasOther = markets.some(
@@ -192,9 +192,13 @@ export function MarketSelector() {
                       <span className="text-ink-400">/{entry.quote.symbol}</span>
                     </span>
                   </span>
-                  <span className="ml-3 shrink-0 font-mono text-xs text-ink-300">
-                    {entry.lastPrice > 0n ? formatPriceNumber(price) : "—"}
-                  </span>
+                  {isCancelOnly(entry) ? (
+                    <span className="ml-3 shrink-0 text-xs font-semibold text-amber-300">Cancel only</span>
+                  ) : (
+                    <span className="ml-3 shrink-0 font-mono text-xs text-ink-300">
+                      {entry.lastPrice > 0n ? formatPriceNumber(price) : "—"}
+                    </span>
+                  )}
                 </button>
               );
             })}

@@ -9,6 +9,10 @@ import {
   REST_URL,
   TOKENS,
   RETIRED_ADDRESSES,
+  closedForListing,
+  orderbookMode,
+  requireActivePair,
+  isCancelOnly,
   type TokenConfig,
 } from "../config/tokens";
 import {
@@ -239,6 +243,12 @@ export async function fetchMarkets(): Promise<MarketsSnapshot> {
     quoteVolume: asBigInt(entry.quoteVolume ?? entry.quote_volume),
   }));
 
+  // Keep the complete registry for duplicate checks and mana estimates only.
+  // Filter before discovery so cached metadata cannot revive a removed pair.
+  const visible = raw.filter(({ baseAddress, quoteAddress }) =>
+    orderbookMode(baseAddress, quoteAddress) !== "hidden"
+  );
+
   // resolve every token address: curated config first, then the local
   // metadata cache, then live probes for addresses never seen before
   const registry = new Map<string, TokenConfig>();
@@ -246,7 +256,7 @@ export async function fetchMarkets(): Promise<MarketsSnapshot> {
 
   const cache = loadTokenMetaCache();
   const unknown: string[] = [];
-  for (const entry of raw) {
+  for (const entry of visible) {
     for (const address of [entry.baseAddress, entry.quoteAddress]) {
       if (!address || registry.has(address)) continue;
       if (RETIRED_ADDRESSES.includes(address)) continue;
@@ -288,7 +298,7 @@ export async function fetchMarkets(): Promise<MarketsSnapshot> {
   if (cacheDirty) saveTokenMetaCache(cache);
 
   const markets: MarketInfo[] = [];
-  for (const entry of raw) {
+  for (const entry of visible) {
     const base = registry.get(entry.baseAddress);
     const quote = registry.get(entry.quoteAddress);
     if (!base || !quote) continue; // unresolvable (retired/dead) — hidden
@@ -310,13 +320,15 @@ export async function fetchMarkets(): Promise<MarketsSnapshot> {
     return index === -1 ? TOKENS.length : index;
   };
   markets.sort((a, b) => {
+    const modeDiff = Number(isCancelOnly(a)) - Number(isCancelOnly(b));
+    if (modeDiff) return modeDiff;
     const baseDiff = rank(a.base.symbol) - rank(b.base.symbol);
     if (baseDiff !== 0) return baseDiff;
     return rank(a.quote.symbol) - rank(b.quote.symbol);
   });
 
   const tokens = [
-    ...TOKENS,
+    ...TOKENS.filter(token => !closedForListing(token.address)),
     ...[...registry.values()].filter((token) => token.dynamic),
   ];
   const allPairs = raw.map((entry) => ({
@@ -415,7 +427,7 @@ export async function fetchBalances(
 /** fetch real decimals from chain, falling back to the static config */
 export async function fetchTokenDecimals(): Promise<Record<string, number>> {
   const entries = await Promise.all(
-    TOKENS.map(async (token) => {
+    TOKENS.filter(token => !closedForListing(token.address)).map(async (token) => {
       try {
         const contract = getTokenContract(token.address);
         const { result } = await contract.functions.decimals();
@@ -513,6 +525,7 @@ export interface PlaceOrderParams {
 
 export async function placeOrder(params: PlaceOrderParams): Promise<TxHandle> {
   const { owner, market, side, price, quantity, flags, escrowAmount } = params;
+  requireActivePair(market.base.address, market.quote.address);
   const escrowToken = side === 0 ? market.quote : market.base;
   const orderbook = getOrderbookContract();
   const token = getTokenContract(escrowToken.address);
@@ -588,6 +601,7 @@ export async function createMarket(
   quoteToken: string,
   minBaseAmount: bigint
 ): Promise<TxHandle> {
+  requireActivePair(baseToken, quoteToken);
   const orderbook = getOrderbookContract();
   return sendOperations(owner, [
     {

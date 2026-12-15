@@ -60,7 +60,8 @@ export const TOKENS = {
 // set to one smallest unit of the base token — there is no artificial
 // minimum; the contract rejects orders whose value rounds to zero anyway.
 // Re-running create-markets is safe — pairs that already exist are skipped.
-export const MARKETS = [
+// Test networks may still use test tokens for the complete matrix.
+export const MARKETS = getNetwork() === "mainnet" ? [["VHP", "KOIN"]] : [
   ["KOIN", "vUSDT"],
   ["KOIN", "vUSDC"],
   ["KOIN", "vETH"],
