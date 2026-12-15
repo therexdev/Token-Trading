@@ -200,3 +200,44 @@ test('launchpad: failed token return restores ACTIVE state and creator payout, t
   h.onCall = null; h.invoke('finalize', { launch_id: 1 });
   assert.equal(h.balance(koin, owner), 100n);
 });
+
+test('orderbook: closed assets cannot be listed or traded, but an existing owner can recover escrow', () => {
+  const blocked = [
+    '00106a6a7ffa707fbce797547c6ed09da4e944122822d45de8', // vUSDT
+    '00e7d03c99fdbf09de32386d9ad275387d050d58ad3a3a3874', // vUSDC
+    '00050a8aa61f3257895076532114f3be1ba692f520a63f3323', // vETH
+  ];
+  for (const hex of blocked) {
+    const asset = Buffer.from(hex, 'hex');
+    for (const [base_token, quote_token] of [[asset, quote], [base, asset]]) {
+      const h = market();
+      const pair = { base_token, quote_token, min_base_amount: '1' };
+      // Represent the pre-upgrade resting ask, with the same market and order IDs.
+      h.db.putObject({ ...h.lockSpace(), id: 1 }, Buffer.from([0, 0, 0, 1]),
+        h.encode('market_config', { ...pair, market_id: 1 }));
+      if (base_token === asset) {
+        h.mint(base, h.id, 0);
+        h.mint(asset, h.id, 100);
+      }
+      let calls = 0;
+      h.onCall = () => { calls++; };
+      assert.throws(() => h.invoke('create_market', pair), /market closed/);
+      for (const side of [0, 1]) for (const flags of [0, 1, 2]) {
+        assert.throws(() => h.invoke('place_order', { owner: buyer, market_id: 1,
+          side, flags, price: '100000000', quantity: '100' }), /market closed/);
+      }
+      assert.equal(calls, 0);
+      assert.equal(h.invoke('get_orderbook', { market_id: 1 }).asks[0].escrow, '100');
+      assert.equal(h.invoke('get_user_orders', { owner }).orders[0].id, '1');
+      h.authorized = false;
+      assert.throws(() => h.invoke('cancel_order', { order_id: '1' }));
+      assert.equal(h.balance(base_token, h.id), 100n);
+      h.authorized = true;
+      h.invoke('cancel_order', { order_id: '1' });
+      assert.equal(h.balance(base_token, owner), 100n);
+      assert.equal(h.balance(base_token, h.id), 0n);
+      assert.equal(h.invoke('get_order', { order_id: '1' }).value, null);
+      assert.throws(() => h.invoke('cancel_order', { order_id: '1' }), /order not found/);
+    }
+  }
+});

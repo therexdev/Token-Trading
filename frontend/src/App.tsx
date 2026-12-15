@@ -11,7 +11,7 @@ import { OpenOrders } from "./components/OpenOrders";
 import { Toasts } from "./components/Toasts";
 import { AccountPicker } from "./components/AccountPicker";
 import { ListPairModal } from "./components/ListPairModal";
-import { ORDERBOOK_ADDRESS } from "./config/tokens";
+import { ORDERBOOK_ADDRESS, isCancelOnly } from "./config/tokens";
 import { SIDE_BUY, SIDE_SELL } from "./lib/types";
 import { marketFromHash } from "./lib/marketLink";
 import { LaunchpadListPage } from "./components/launchpad/LaunchpadListPage";
@@ -135,6 +135,28 @@ export default function App() {
     : <OrderbookApp />;
 }
 
+function CancellationNotice({ onOrders }: { onOrders?: () => void }) {
+  const account = useStore(state => state.account);
+  return (
+    <div className="shrink-0 border-t border-ink-700 bg-ink-900 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <h2 className="text-sm font-semibold text-amber-300">KOIN/vUSDT · Cancel only</h2>
+      <p className="mt-1 text-xs leading-5 text-ink-300">
+        New orders are closed. {account
+          ? "Use Cancel in Open orders to release your funds."
+          : "Connect the wallet that placed your order to cancel it."}
+      </p>
+      {(!account || onOrders) && (
+        <button
+          className="mt-3 w-full rounded-md border border-ink-600 bg-ink-800 py-2 text-sm font-semibold hover:border-accent"
+          onClick={account ? onOrders : () => window.dispatchEvent(new Event("tk-open-connect"))}
+        >
+          {account ? "View open orders" : "Connect wallet"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function OrderbookApp() {
   const init = useStore((state) => state.init);
   const initialized = useStore((state) => state.initialized);
@@ -149,6 +171,7 @@ function OrderbookApp() {
   const prefillPrice = useStore((state) => state.prefillPrice);
   const market = useSelectedMarket();
 
+  const cancelOnly = market !== null && isCancelOnly(market);
   const isDesktop = useIsDesktop();
   const [tab, setTab] = useState<MobileTab>("chart");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -194,8 +217,9 @@ function OrderbookApp() {
   // on phones, tapping a price in the book opens the order sheet prefilled
   // (the sheet's TradePanel consumes prefillPrice once it mounts)
   useEffect(() => {
-    if (!isDesktop && prefillPrice !== null) setSheetOpen(true);
-  }, [prefillPrice, isDesktop]);
+    if (cancelOnly) setSheetOpen(false);
+    else if (!isDesktop && prefillPrice !== null) setSheetOpen(true);
+  }, [prefillPrice, isDesktop, cancelOnly]);
 
   // a market link pasted into (or navigated to in) an already-open tab
   // switches pairs without a reload; the app's own URL updates use
@@ -269,7 +293,7 @@ function OrderbookApp() {
           {/* trade panel + trades feed */}
           <section className="flex min-h-0 flex-col gap-px">
             <div className="bg-ink-900">
-              <TradePanel />
+              {cancelOnly ? <CancellationNotice /> : <TradePanel />}
             </div>
             <div className="min-h-[200px] flex-1 bg-ink-900">
               <TradeHistory />
@@ -315,8 +339,9 @@ function OrderbookApp() {
             </div>
           </main>
 
-          {/* buy / sell always within thumb reach */}
-          {market && (
+          {cancelOnly ? (
+            <CancellationNotice onOrders={tab === "orders" ? undefined : () => setTab("orders")} />
+          ) : market && (
             <div className="flex shrink-0 gap-2 border-t border-ink-700 bg-ink-900 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] pt-2">
               <button
                 onClick={() => openSheet(SIDE_BUY)}
@@ -334,7 +359,7 @@ function OrderbookApp() {
           )}
 
           {/* order form bottom sheet */}
-          {sheetOpen && market && (
+          {!cancelOnly && sheetOpen && market && (
             <div className="fixed inset-0 z-40">
               <div
                 className="absolute inset-0 animate-fade-in bg-black/60"

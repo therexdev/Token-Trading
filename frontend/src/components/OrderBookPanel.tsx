@@ -1,3 +1,4 @@
+import { isCancelOnly } from "../config/tokens";
 import { useMemo } from "react";
 import { useStore, useSelectedMarket } from "../store/useStore";
 import { aggregateLevels } from "../lib/candles";
@@ -38,8 +39,9 @@ function LevelRow({
 
   return (
     <button
+      disabled={isCancelOnly(market)}
       onClick={onClick}
-      className="relative grid w-full grid-cols-3 gap-1 px-3 py-1 text-right font-mono text-xs leading-4 transition hover:bg-ink-700 lg:py-[3px] lg:text-[11px]"
+      className="relative grid w-full grid-cols-3 gap-1 px-3 py-1 text-right font-mono text-xs leading-4 transition enabled:hover:bg-ink-700 disabled:cursor-default lg:py-[3px] lg:text-[11px]"
     >
       <span
         className="absolute inset-y-0 right-0"

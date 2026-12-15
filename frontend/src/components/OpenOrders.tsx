@@ -125,7 +125,7 @@ export function OpenOrders() {
                         <td className="hidden px-2 py-1.5 text-ink-500 sm:table-cell">
                           {order.timestamp ? timeAgo(order.timestamp) : "—"}
                         </td>
-                        <td className="px-3 py-1.5">
+                        <td className="sticky right-0 bg-ink-900 px-3 py-1.5">
                           <button
                             onClick={() => cancel(order.id)}
                             disabled={cancelling === order.id.toString()}
@@ -178,7 +178,7 @@ export function OpenOrders() {
                       <td className="hidden px-2 py-1.5 text-ink-500 sm:table-cell">
                         {order.timestamp ? timeAgo(order.timestamp) : "—"}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="sticky right-0 bg-ink-900 px-3 py-1.5">
                         <button
                           onClick={() => cancel(order.id)}
                           disabled={cancelling === order.id.toString()}

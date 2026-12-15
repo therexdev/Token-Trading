@@ -59,6 +59,41 @@ export const NETWORK: string =
 export const EXPLORER_TX = (id: string) =>
   `https://koinosblocks.com/tx/${encodeURIComponent(id)}`;
 
+// These are token contract IDs, independent of display names or market IDs.
+const KOIN_ADDRESS = "19GYjDBVXU7keLbYvMLazsGQn3GTWHjHkK";
+const VHP_ADDRESS = "12Y5vW6gk8GceH53YfRkRre2Rrcsgw7Naq";
+const VUSDT_ADDRESS = "12VoHz41a4HtfiyhTWbg9RXqGMRbYk6pXh";
+const VUSDC_ADDRESS = "1N8iYrYEJdCVK1rhbqv3qZUzHcpoeKmFnj";
+const VETH_ADDRESS = "1Tf1QKv3gVYLjq34yURSHw5ErTYbFjqTG";
+
+const closedAssets = new Set([VUSDT_ADDRESS, VUSDC_ADDRESS, VETH_ADDRESS]);
+
+export function closedForListing(address: string): boolean {
+  return closedAssets.has(address.trim());
+}
+
+export function orderbookMode(base: string, quote: string): "active" | "cancel-only" | "hidden" {
+  if (base === KOIN_ADDRESS && quote === VUSDT_ADDRESS) return "cancel-only";
+  return closedForListing(base) || closedForListing(quote) ? "hidden" : "active";
+}
+
+export function requireActivePair(base: string, quote: string): void {
+  if (orderbookMode(base, quote) !== "active") {
+    throw new Error("This pair is closed to new orders and listings. You can still cancel open orders.");
+  }
+}
+
+type Pair = { base: TokenConfig; quote: TokenConfig };
+export function isCancelOnly(pair: Pair): boolean {
+  return orderbookMode(pair.base.address, pair.quote.address) === "cancel-only";
+}
+
+export function defaultMarket<T extends Pair>(markets: T[]): T | undefined {
+  return markets.find(m => m.base.address === VHP_ADDRESS && m.quote.address === KOIN_ADDRESS)
+    ?? markets.find(m => orderbookMode(m.base.address, m.quote.address) === "active")
+    ?? markets.find(isCancelOnly);
+}
+
 export const TOKENS: TokenConfig[] = [
   {
     // 19GYj... is the LIVE KOIN token contract. The widely-cited 15DJN...
@@ -66,7 +101,7 @@ export const TOKENS: TokenConfig[] = [
     // system-locked (calls fail with "user code cannot access system space").
     symbol: "KOIN",
     name: "Koin",
-    address: "19GYjDBVXU7keLbYvMLazsGQn3GTWHjHkK",
+    address: KOIN_ADDRESS,
     decimals: 8,
     allowances: true,
     color: "#4f8cff",
@@ -81,7 +116,7 @@ export const TOKENS: TokenConfig[] = [
     // service: get_contract_address("vhp")).
     symbol: "VHP",
     name: "Virtual Hash Power",
-    address: "12Y5vW6gk8GceH53YfRkRre2Rrcsgw7Naq",
+    address: VHP_ADDRESS,
     decimals: 8,
     allowances: true,
     color: "#e8a33d",
@@ -89,7 +124,7 @@ export const TOKENS: TokenConfig[] = [
   {
     symbol: "vUSDT",
     name: "Virtual USDT",
-    address: "12VoHz41a4HtfiyhTWbg9RXqGMRbYk6pXh",
+    address: VUSDT_ADDRESS,
     decimals: 8,
     allowances: true,
     color: "#26a17b",
@@ -97,7 +132,7 @@ export const TOKENS: TokenConfig[] = [
   {
     symbol: "vUSDC",
     name: "Virtual USDC",
-    address: "1N8iYrYEJdCVK1rhbqv3qZUzHcpoeKmFnj",
+    address: VUSDC_ADDRESS,
     decimals: 8,
     allowances: true,
     color: "#2775ca",
@@ -105,7 +140,7 @@ export const TOKENS: TokenConfig[] = [
   {
     symbol: "vETH",
     name: "Virtual ETH",
-    address: "1Tf1QKv3gVYLjq34yURSHw5ErTYbFjqTG",
+    address: VETH_ADDRESS,
     decimals: 8,
     allowances: true,
     color: "#8c8c9e",

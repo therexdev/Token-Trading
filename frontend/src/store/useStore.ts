@@ -15,7 +15,7 @@ import {
   type PlaceOrderParams,
 } from "../lib/koinos";
 import type { MarketInfo, OrderInfo, TradeInfo } from "../lib/types";
-import { TOKENS, type TokenConfig } from "../config/tokens";
+import { TOKENS, closedForListing, defaultMarket, isCancelOnly, type TokenConfig } from "../config/tokens";
 import { setLaunchpadAddress } from "../config/launchpad";
 import {
   MARKET_HASH_PREFIX,
@@ -110,8 +110,7 @@ let toastCounter = 1;
 export type AuthMethod = "kondor" | "google" | "bio" | null;
 const STORAGE_ACCOUNT = "koinoskit-trade:account";
 const STORAGE_METHOD = "koinoskit-trade:auth-method";
-// bumped to v2 so any stale saved selection is dropped and the app lands on
-// the KOIN/vUSDT default
+// Retain saved active pairs. A cancellation-only market needs an explicit link or selection.
 const STORAGE_MARKET = "koinoskit-trade:market:v2";
 
 /**
@@ -169,7 +168,7 @@ export const useStore = create<AppState>((set, get) => ({
   balances: {},
 
   markets: [],
-  tokens: TOKENS,
+  tokens: TOKENS.filter(token => !closedForListing(token.address)),
   allPairs: [],
   selectedMarketId: null,
 
@@ -226,19 +225,9 @@ export const useStore = create<AppState>((set, get) => ({
       const linked = marketFromHash(hash, markets);
       const savedRaw = localStorage.getItem(STORAGE_MARKET);
       const savedMarket = savedRaw ? Number(savedRaw) : NaN;
-      // a market deep link wins; then the previously chosen market;
-      // otherwise land on KOIN/vUSDT
-      const defaultMarket =
-        markets.find(
-          (market) =>
-            market.base.symbol === "KOIN" && market.quote.symbol === "vUSDT"
-        ) || markets[0];
-      const selected =
-        linked ||
-        (savedRaw
-          ? markets.find((market) => market.marketId === savedMarket)
-          : null) ||
-        defaultMarket;
+      const selected = linked ||
+        markets.find(m => m.marketId === savedMarket && !isCancelOnly(m)) ||
+        defaultMarket(markets);
       set({
         markets,
         tokens,
@@ -432,11 +421,12 @@ export const useStore = create<AppState>((set, get) => ({
 
   selectMarket: (marketId: number) => {
     if (marketId === get().selectedMarketId) return;
-    localStorage.setItem(STORAGE_MARKET, String(marketId));
     const market = get().markets.find(
       (entry) => entry.marketId === marketId
     );
-    if (market) writeMarketHash(market);
+    if (!market) return;
+    if (!isCancelOnly(market)) localStorage.setItem(STORAGE_MARKET, String(marketId));
+    writeMarketHash(market);
     set({
       selectedMarketId: marketId,
       bids: [],
@@ -459,13 +449,9 @@ export const useStore = create<AppState>((set, get) => ({
       if (markets.length && (state.initError || state.selectedMarketId === null)) {
         const savedRaw = localStorage.getItem(STORAGE_MARKET);
         const savedMarket = savedRaw ? Number(savedRaw) : NaN;
-        const defaultMarket =
-          markets.find(
-            (m) => m.base.symbol === "KOIN" && m.quote.symbol === "vUSDT"
-          ) || markets[0];
-        const selected =
-          (savedRaw ? markets.find((m) => m.marketId === savedMarket) : null) ||
-          defaultMarket;
+        const selected = marketFromHash(window.location.hash, markets) ||
+          markets.find(m => m.marketId === savedMarket && !isCancelOnly(m)) ||
+          defaultMarket(markets);
         const wasUnselected = state.selectedMarketId === null;
         set({
           markets,
